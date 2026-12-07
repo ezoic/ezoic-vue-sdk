@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and 14.0.7.
 - Updated ESLint to 10.16.0, eslint-config-prettier to 10.1.9, @vue/test-utils
   to 2.6.0, globals, vue-tsc, and the demo's Node types to 26.6.11.
-- Updated @vitejs/plugin-vue to 6.1.1 and vue-tsc to 3.4.0 in the SDK and
+- Updated @vitejs/plugin-vue to 6.1.1 and vue-tsc to 3.4.1 in the SDK and
   examples, and globals to 17.15.0. Development tools only.
 - The examples demo's dynamic placements are now sizes-only, and its
   simulated SPA routes use `longer_content`/`longest_content` so generic
