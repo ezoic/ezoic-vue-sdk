@@ -18,14 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Updated Vite to 8.4.2 and @vitejs/plugin-vue to 6.0.11 in the SDK and examples,
-  Prettier to 3.10.2, typescript-eslint to 8.75.0, Vue's development dependency
-  to 3.5.47, and the development-only minimatch and glob overrides to 11.0.10
-  and 14.0.7.
-- Updated ESLint to 10.16.0, eslint-config-prettier to 10.2.0, @vue/test-utils
-  to 2.6.0, globals, vue-tsc, and the demo's Node types to 26.6.11.
-- Updated @vitejs/plugin-vue to 6.1.1 and vue-tsc to 3.4.1 in the SDK and
-  examples, and globals to 17.15.0. Development tools only.
+- Updated development tools: Vite to 8.4.2, @vitejs/plugin-vue to 6.1.1,
+  vue-tsc to 3.4.1, Prettier to 3.10.2, typescript-eslint to 8.75.0, Vue to
+  3.5.47, ESLint to 10.17.0, eslint-config-prettier to 10.2.0, @vue/test-utils
+  to 2.6.0, globals to 17.15.0, minimatch and glob overrides to 11.0.13 and
+  14.0.9, and the examples' Node types to 26.6.12.
 - The examples demo's dynamic placements are now sizes-only, and its
   simulated SPA routes use `longer_content`/`longest_content` so generic
   in-content slots stay free.
