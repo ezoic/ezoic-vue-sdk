@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Updated development tools: Vite to 8.4.2, @vitejs/plugin-vue to 6.1.1,
-  vue-tsc to 3.4.1, Prettier to 3.10.2, typescript-eslint to 8.75.0, Vue to
+- Updated development tools: Vite to 8.4.4, @vitejs/plugin-vue to 6.1.1,
+  vue-tsc to 3.4.1, Prettier to 3.10.3, typescript-eslint to 8.76.0, Vue to
   3.5.47, ESLint to 10.17.0, eslint-config-prettier to 10.2.0, @vue/test-utils
   to 2.6.0, globals to 17.15.0, minimatch and glob overrides to 11.0.13 and
   14.0.9, and the examples' Node types to 26.6.12.
