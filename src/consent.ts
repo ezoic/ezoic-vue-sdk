@@ -65,10 +65,28 @@ export function useEzoicConsent(): EzoicConsentState {
   let disposed = false;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
   let listenerId: number | undefined;
+  let removalRequested = false;
+
+  const removeListener = (): void => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.__tcfapi !== 'function' ||
+      listenerId === undefined ||
+      removalRequested
+    )
+      return;
+    // Mark first: a CMP may invoke the data callback while removing it.
+    removalRequested = true;
+    window.__tcfapi('removeEventListener', 2, () => {}, listenerId);
+  };
 
   const handleTcData = (data: TcfData, success: boolean): void => {
-    if (disposed || !success || !data) return;
+    if (!success || !data) return;
     if (typeof data.listenerId === 'number') listenerId = data.listenerId;
+    if (disposed) {
+      removeListener();
+      return;
+    }
     if (typeof data.eventStatus === 'string')
       eventStatus.value = data.eventStatus;
     gdprApplies.value = data.gdprApplies;
@@ -111,13 +129,7 @@ export function useEzoicConsent(): EzoicConsentState {
   onUnmounted(() => {
     disposed = true;
     stopPolling();
-    if (
-      typeof window !== 'undefined' &&
-      typeof window.__tcfapi === 'function' &&
-      typeof listenerId === 'number'
-    ) {
-      window.__tcfapi('removeEventListener', 2, () => {}, listenerId);
-    }
+    removeListener();
   });
 
   return {

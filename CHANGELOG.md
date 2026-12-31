@@ -20,9 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated development tools: Vite to 8.4.6, @vitejs/plugin-vue to 6.1.2,
   vue-tsc to 3.4.5, Prettier to 3.10.3, typescript-eslint to 8.79.0, Vue to
-  3.5.48, ESLint to 10.17.0, eslint-config-prettier to 10.2.0, @vue/test-utils
-  to 2.6.0, globals to 17.15.1, minimatch and glob overrides to 11.0.13 and
-  14.0.9, the examples' Node types to 26.6.12, the lockfile's semver to 7.8.6
+  3.5.48, ESLint to 10.17.0, eslint-config-prettier to 10.3.0, @vue/test-utils
+  to 2.6.0, globals to 17.15.1, minimatch and glob overrides to 11.0.26 and
+  15.0.14, the examples' Node types to 26.6.12, the lockfile's semver to 7.8.6
   (GHSA-rfgr-cjwv-66j6, development tools only), and the lockfile's parse5 to
   8.1.1 (GHSA-wp8c-jm64-5g84, test environment only via jsdom).
 - The examples demo's dynamic placements are now sizes-only, and its
@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in-content slots stay free.
 
 ### Fixed
+
+- Consent listeners now detach when their first callback arrives after unmount,
+  including when the full CMP replaces its bootstrap API. Late or repeated
+  callbacks leave consent state unchanged and request removal once.
 
 - Script injection now reuses host-provided CMP, standalone, analytics, rewarded,
   and Open Video tags whose browser-resolved URLs match, including

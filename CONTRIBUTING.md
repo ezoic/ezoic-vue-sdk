@@ -49,13 +49,17 @@ and re-check.
 
 ## Tool dependency overrides
 
-The root package pins `minimatch` 11.0.13 and `glob` 14.0.9 to address
-[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and
-[GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4).
+The root package pins `minimatch` 11.0.26 and `glob` 15.0.14 to address
+[GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr),
+[GHSA-ph72-6qx5-m2gq](https://github.com/advisories/GHSA-ph72-6qx5-m2gq), and
+[GHSA-w4g8-mp59-hhc3](https://github.com/advisories/GHSA-w4g8-mp59-hhc3).
+glob 15.0.14 requires minimatch ^11.0.26, so the pins must move together.
 These are development tools; the SDK has no runtime dependency on either.
 
 ESLint, its config matcher, and typescript-eslint now select minimatch 11, but
 editorconfig still selects minimatch 10. js-beautify (used by Vue test utilities) still selects glob 13.
+The lockfile keeps js-beautify 2.0.3 and editorconfig 3.0.2 for Node 20
+support; refreshing those parents is not required to resolve these advisories.
 The overrides cross those major-version ranges. Keep lint, type checks,
 tests, builds, and the beautifier CLI with file globs and editorconfig working
 on Node 20 and 22 when changing these pins.
