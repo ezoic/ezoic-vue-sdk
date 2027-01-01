@@ -114,8 +114,9 @@ import { EzoicAd } from '@ezoic/vue-sdk';
   bundle adds its own debounce on top).
 - **`id`** must be an integer 1–999. `required` and `sizes` map to the
   `ezstandalone.showAds` object form.
-- **Automatic teardown.** Unmounting an `<EzoicAd>` calls
-  `destroyPlaceholders(id)`.
+- **Automatic teardown.** Unmounting an `<EzoicAd>` cancels its pending
+  `showAds` entry if it has not dispatched yet, or calls
+  `destroyPlaceholders(id)` once it has.
 - **Duplicate guard.** Mounting two ads with the same id logs a warning and
   only requests the id once.
 - **Bare by design.** The placeholder div carries no styling — a `class` or
@@ -213,8 +214,9 @@ import { EzoicAd } from '@ezoic/vue-sdk';
 - **Resolves like a location.** When the ad bundle has loaded, the SDK calls
   `GetGeneratedIdAsync('')`; before that it uses the static map. Like a
   `location`, it renders nothing during SSR and appears after mount.
-- **Teardown.** Unmounting destroys the id it took, freeing that slot for the
-  next sizes-only ad.
+- **Teardown.** Unmounting releases the id it took (cancelling a pending
+  `showAds` entry or destroying the shown placeholder), freeing that slot for
+  the next sizes-only ad.
 
 ## Single-page apps (SPA routing)
 

@@ -8,7 +8,8 @@
  * stray `class`/`style` on the component never lands on the placeholder div —
  * wrap `<EzoicAd>` in your own element to position it. On mount the id is
  * batched into a single page-wide `showAds(...)` call (see the adBatch module);
- * on unmount the placeholder is destroyed.
+ * on unmount a pending entry is cancelled before dispatch, or an already-shown
+ * placeholder is destroyed.
  *
  * Give it a numeric `id` (generated in your Ezoic dashboard), a semantic
  * `location` name for a zero-config placement, or neither with nonempty
@@ -144,9 +145,10 @@ export const EzoicAd = defineComponent({
     // placement resolves after mount on the client.
     const resolvedId = ref<number | null>(hasId ? (props.id as number) : null);
     // Whether this instance owns its id (won the duplicate check). Only the
-    // owner registers a showAds and destroys the placeholder on unmount.
+    // owner registers a showAds and cancels or destroys it on unmount.
     let owns = false;
     let ownedId: number | null = null;
+    let cancelQueuedShow: (() => boolean) | null = null;
     // Set once the component has unmounted. A location resolves asynchronously,
     // so the component can unmount while `GetGeneratedIdAsync` is still pending
     // (e.g. an SPA route change); the late callback must not claim an id or
@@ -186,7 +188,10 @@ export const EzoicAd = defineComponent({
       // need it server-side) and `false` with one. `??` keeps an explicit
       // `:required="false"`.
       const effectiveRequired = props.required ?? !hasId;
-      queueShowAd(toShowAdsArg(id, effectiveRequired, props.sizes), ez.push);
+      cancelQueuedShow = queueShowAd(
+        toShowAdsArg(id, effectiveRequired, props.sizes),
+        ez.push,
+      );
       return true;
     }
 
@@ -250,8 +255,14 @@ export const EzoicAd = defineComponent({
     onUnmounted(() => {
       disposed = true;
       if (!owns || ownedId == null) return;
-      releaseAdId(ownedId);
-      ez.destroyPlaceholders(ownedId);
+      const id = ownedId;
+      const cancel = cancelQueuedShow;
+      owns = false;
+      ownedId = null;
+      cancelQueuedShow = null;
+      releaseAdId(id);
+      if (cancel?.()) return;
+      ez.destroyPlaceholders(id);
     });
 
     return () =>

@@ -17,14 +17,19 @@ import type { ShowAdsArg } from './types';
 /** Queues a callback on the ezstandalone command queue. */
 type PushFn = (fn: EzoicCmdFn) => void;
 
+/** Per-mount batch entry so unmount can cancel before actual `showAds` dispatch. */
+interface PendingShowAd {
+  arg: ShowAdsArg;
+  push: PushFn;
+  cancelled: boolean;
+  dispatched: boolean;
+}
+
 /** Placeholder ids currently mounted, used to detect duplicates. */
 const claimedIds = new Set<number>();
 
 /** Placeholders accumulated for the next `showAds` flush. */
-let pendingArgs: ShowAdsArg[] = [];
-
-/** The `push` used to dispatch the pending flush (any mounted ad's works). */
-let pendingPush: PushFn | null = null;
+let pendingEntries: PendingShowAd[] = [];
 
 /** Whether a microtask flush has already been scheduled for this tick. */
 let flushScheduled = false;
@@ -72,27 +77,54 @@ export function hasMountedPlacements(): boolean {
 /**
  * Adds a placeholder to the pending batch and schedules a microtask flush.
  * Every ad that mounts in the same tick lands in the same batch, so the flush
- * emits exactly one `showAds(...)` carrying all of their ids.
+ * emits exactly one `showAds(...)` carrying all surviving entries.
+ *
+ * Returns a per-entry cancel function. Calling it before `showAds(...)`
+ * actually dispatches (either before the microtask flushes or while the batch
+ * waits in a pre-init `ezstandalone.cmd` queue) cancels only this mount's entry
+ * and returns `true`; once `showAds(...)` has dispatched, it returns `false`.
  */
-export function queueShowAd(arg: ShowAdsArg, push: PushFn): void {
-  pendingArgs.push(arg);
-  pendingPush = push;
+export function queueShowAd(arg: ShowAdsArg, push: PushFn): () => boolean {
+  const entry: PendingShowAd = {
+    arg,
+    push,
+    cancelled: false,
+    dispatched: false,
+  };
+  pendingEntries.push(entry);
   if (!flushScheduled) {
     flushScheduled = true;
     queueMicrotask(flushShowAds);
   }
+  return (): boolean => {
+    if (entry.dispatched) return false;
+    if (entry.cancelled) return true;
+    entry.cancelled = true;
+    const idx = pendingEntries.indexOf(entry);
+    if (idx !== -1) pendingEntries.splice(idx, 1);
+    return true;
+  };
 }
 
 /** Drains the pending batch into a single queued `showAds` call. */
 function flushShowAds(): void {
   flushScheduled = false;
-  const args = pendingArgs;
-  const push = pendingPush;
-  pendingArgs = [];
-  pendingPush = null;
-  if (args.length === 0 || !push) return;
+  const entries = pendingEntries;
+  pendingEntries = [];
+  const live = entries.filter((entry) => !entry.cancelled);
+  if (live.length === 0) return;
+  const push = live[live.length - 1].push;
   push(() => {
-    window.ezstandalone?.showAds?.(...args);
+    const active = live.filter((entry) => !entry.cancelled);
+    if (active.length === 0) return;
+    const ez = window.ezstandalone;
+    if (typeof ez?.showAds !== 'function') return;
+    // Mark dispatched before invoking external code so a reentrant unmount
+    // triggered inside `showAds` still tears down the placeholder.
+    for (const entry of active) {
+      entry.dispatched = true;
+    }
+    ez.showAds(...active.map((entry) => entry.arg));
   });
 }
 
@@ -105,7 +137,6 @@ function flushShowAds(): void {
  */
 export function resetAdBatchState(): void {
   claimedIds.clear();
-  pendingArgs = [];
-  pendingPush = null;
+  pendingEntries = [];
   flushScheduled = false;
 }

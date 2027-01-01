@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated development tools: Vite to 8.4.6, @vitejs/plugin-vue to 6.1.2,
   vue-tsc to 3.4.5, Prettier to 3.10.3, typescript-eslint to 8.79.0, Vue to
-  3.5.48, ESLint to 10.17.0, eslint-config-prettier to 10.3.0, @vue/test-utils
+  3.5.49, ESLint to 10.17.0, eslint-config-prettier to 10.3.0, @vue/test-utils
   to 2.6.0, globals to 17.15.1, minimatch and glob overrides to 11.0.26 and
   15.0.14, the examples' Node types to 26.6.12, the lockfile's semver to 7.8.6
   (GHSA-rfgr-cjwv-66j6, development tools only), and the lockfile's parse5 to
@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unmounting an `<EzoicAd>` before its batched `showAds(...)` call dispatches
+  (including while waiting in a pre-init `ezstandalone.cmd` queue) now cancels
+  that mount's pending entry and skips `destroyPlaceholders(id)` instead of
+  destroying first and requesting the removed slot later. Surviving ads in the
+  same tick still batch into one `showAds(...)` call, same-id remounts stay
+  independent, and placeholders that already dispatched still clean up on
+  unmount.
 - Consent listeners now detach when their first callback arrives after unmount,
   including when the full CMP replaces its bootstrap API. Late or repeated
   callbacks leave consent state unchanged and request removal once.

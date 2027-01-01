@@ -7,7 +7,7 @@ import {
   vi,
   type Mock,
 } from 'vitest';
-import { defineComponent, h, type Component } from 'vue';
+import { defineComponent, h, nextTick, ref, type Component } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { isAdIdClaimed, resetAdBatchState } from './adBatch';
 import { EzoicAd } from './EzoicAd';
@@ -770,5 +770,313 @@ describe('<EzoicAd sizes> — sizes-only placement', () => {
     expect(showAds).not.toHaveBeenCalled();
     expect(destroyPlaceholders).not.toHaveBeenCalled();
     expect(isAdIdClaimed(915)).toBe(false);
+  });
+});
+
+describe('<EzoicAd> unmount before showAds dispatch', () => {
+  it('skips both showAds and destroyPlaceholders when unmounted before microtask flush', async () => {
+    const wrapper = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    expect(isAdIdClaimed(910)).toBe(true);
+
+    wrapper.unmount();
+    expect(isAdIdClaimed(910)).toBe(false);
+
+    await flushPromises();
+    expect(showAds).not.toHaveBeenCalled();
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+  });
+
+  it('batches only surviving ads into one showAds call when a sibling unmounts before flush', async () => {
+    const first = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    const second = mountWithPlugin(EzoicAd, {
+      id: 911,
+      required: true,
+      sizes: ['728x90'],
+    });
+    const third = mountWithPlugin(EzoicAd, {
+      id: 912,
+      required: true,
+      sizes: ['336x280'],
+    });
+
+    first.unmount();
+    await flushPromises();
+
+    expect(showAds).toHaveBeenCalledTimes(1);
+    expect(showAds).toHaveBeenCalledWith(
+      { id: 911, required: true, sizes: ['728x90'] },
+      { id: 912, required: true, sizes: ['336x280'] },
+    );
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+    expect(isAdIdClaimed(910)).toBe(false);
+    expect(isAdIdClaimed(911)).toBe(true);
+    expect(isAdIdClaimed(912)).toBe(true);
+
+    second.unmount();
+    third.unmount();
+    expect(destroyPlaceholders).toHaveBeenCalledTimes(2);
+    expect(destroyPlaceholders).toHaveBeenNthCalledWith(1, 911);
+    expect(destroyPlaceholders).toHaveBeenNthCalledWith(2, 912);
+  });
+
+  it('keeps a same-tick same-id remount independent with its new sizes', async () => {
+    const first = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['728x90'],
+    });
+    first.unmount();
+
+    const second = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+
+    await flushPromises();
+
+    expect(showAds).toHaveBeenCalledTimes(1);
+    expect(showAds).toHaveBeenCalledWith({
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+    expect(isAdIdClaimed(910)).toBe(true);
+
+    second.unmount();
+    expect(destroyPlaceholders).toHaveBeenCalledTimes(1);
+    expect(destroyPlaceholders).toHaveBeenCalledWith(910);
+    expect(isAdIdClaimed(910)).toBe(false);
+  });
+
+  it('cancels location and sizes-only placements unmounted before flush', async () => {
+    const locationWrapper = mountWithPlugin(EzoicAd, {
+      location: 'under_first_paragraph',
+      sizes: ['300x250'],
+    });
+    const sizesOnlyWrapper = mountWithPlugin(EzoicAd, {
+      sizes: ['336x280'],
+    });
+    expect(isAdIdClaimed(909)).toBe(true);
+    expect(isAdIdClaimed(915)).toBe(true);
+
+    locationWrapper.unmount();
+    sizesOnlyWrapper.unmount();
+    await flushPromises();
+
+    expect(showAds).not.toHaveBeenCalled();
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+    expect(isAdIdClaimed(909)).toBe(false);
+    expect(isAdIdClaimed(915)).toBe(false);
+  });
+
+  it('cancels async-resolved sizes-only placement unmounted after resolve but before flush', async () => {
+    let settle!: (v: number) => void;
+    window.ezstandalone = {
+      cmd: { push: (fn: EzoicCmdFn) => fn() },
+      showAds,
+      destroyPlaceholders,
+      GetGeneratedIdAsync: () =>
+        new Promise<number>((resolve) => {
+          settle = resolve;
+        }),
+    };
+
+    const queuedMicrotasks: Array<() => void> = [];
+    vi.spyOn(globalThis, 'queueMicrotask').mockImplementation((cb) => {
+      queuedMicrotasks.push(cb);
+    });
+
+    const wrapper = mountWithPlugin(EzoicAd, { sizes: ['300x250'] });
+    settle(915);
+    await flushPromises();
+
+    // The resolver chain has claimed 915 and scheduled the batch flush microtask,
+    // which has not run yet.
+    expect(isAdIdClaimed(915)).toBe(true);
+    expect(queuedMicrotasks).toHaveLength(1);
+    expect(showAds).not.toHaveBeenCalled();
+
+    wrapper.unmount();
+    while (queuedMicrotasks.length > 0) {
+      queuedMicrotasks.shift()?.();
+    }
+
+    expect(showAds).not.toHaveBeenCalled();
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+    expect(isAdIdClaimed(915)).toBe(false);
+  });
+
+  it('filters dead entries when a pre-init cmd queue drains after unmount', async () => {
+    const queue: EzoicCmdFn[] = [];
+    window.ezstandalone = {
+      cmd: queue,
+      showAds,
+      destroyPlaceholders,
+    };
+
+    const showFirst = ref(true);
+    const Parent = defineComponent({
+      setup() {
+        return () =>
+          h('div', [
+            showFirst.value
+              ? h(EzoicAd, { id: 910, required: true, sizes: ['300x250'] })
+              : null,
+            h(EzoicAd, { id: 911, required: true, sizes: ['728x90'] }),
+          ]);
+      },
+    });
+
+    const wrapper = mountWithPlugin(Parent);
+    // Flush the microtask so the combined batch enters the pre-init cmd array.
+    await flushPromises();
+    expect(showAds).not.toHaveBeenCalled();
+
+    // Unmount 910 via reactive parent toggle while the batch is still queued.
+    showFirst.value = false;
+    await nextTick();
+    expect(isAdIdClaimed(910)).toBe(false);
+    expect(isAdIdClaimed(911)).toBe(true);
+
+    // Simulate sa.min.js initializing and draining queued callbacks FIFO.
+    while (queue.length > 0) {
+      const fn = queue.shift();
+      fn?.();
+    }
+
+    expect(showAds).toHaveBeenCalledTimes(1);
+    expect(showAds).toHaveBeenCalledWith({
+      id: 911,
+      required: true,
+      sizes: ['728x90'],
+    });
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+
+    // Unmounting the shown survivor now destroys it on the queue.
+    wrapper.unmount();
+    while (queue.length > 0) {
+      const fn = queue.shift();
+      fn?.();
+    }
+    expect(destroyPlaceholders).toHaveBeenCalledTimes(1);
+    expect(destroyPlaceholders).toHaveBeenCalledWith(911);
+  });
+
+  it('skips showAds entirely when all entries in a pre-init cmd batch unmount before drain', async () => {
+    const queue: EzoicCmdFn[] = [];
+    window.ezstandalone = {
+      cmd: queue,
+      showAds,
+      destroyPlaceholders,
+    };
+
+    const wrapper = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    await flushPromises();
+
+    wrapper.unmount();
+    while (queue.length > 0) {
+      const fn = queue.shift();
+      fn?.();
+    }
+
+    expect(showAds).not.toHaveBeenCalled();
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+    expect(isAdIdClaimed(910)).toBe(false);
+  });
+
+  it('keeps pre-init same-id remount independent when the earlier mount unmounts before drain', async () => {
+    const queue: EzoicCmdFn[] = [];
+    window.ezstandalone = {
+      cmd: queue,
+      showAds,
+      destroyPlaceholders,
+    };
+
+    const first = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['728x90'],
+    });
+    await flushPromises();
+
+    first.unmount();
+
+    const second = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    await flushPromises();
+
+    while (queue.length > 0) {
+      const fn = queue.shift();
+      fn?.();
+    }
+
+    expect(showAds).toHaveBeenCalledTimes(1);
+    expect(showAds).toHaveBeenCalledWith({
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+
+    second.unmount();
+    while (queue.length > 0) {
+      const fn = queue.shift();
+      fn?.();
+    }
+    expect(destroyPlaceholders).toHaveBeenCalledTimes(1);
+    expect(destroyPlaceholders).toHaveBeenCalledWith(910);
+  });
+
+  it('still destroys the placeholder if showAds synchronously triggers unmount', async () => {
+    showAds.mockImplementation(() => {
+      wrapper.unmount();
+    });
+
+    const wrapper = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    await flushPromises();
+
+    expect(showAds).toHaveBeenCalledTimes(1);
+    expect(destroyPlaceholders).toHaveBeenCalledTimes(1);
+    expect(destroyPlaceholders).toHaveBeenCalledWith(910);
+    expect(isAdIdClaimed(910)).toBe(false);
+  });
+
+  it('skips destroyPlaceholders if ezstandalone has no showAds when the batch runs', async () => {
+    window.ezstandalone = {
+      cmd: { push: (fn: EzoicCmdFn) => fn() },
+      destroyPlaceholders,
+    };
+
+    const wrapper = mountWithPlugin(EzoicAd, {
+      id: 910,
+      required: true,
+      sizes: ['300x250'],
+    });
+    await flushPromises();
+
+    wrapper.unmount();
+    expect(destroyPlaceholders).not.toHaveBeenCalled();
+    expect(isAdIdClaimed(910)).toBe(false);
   });
 });
